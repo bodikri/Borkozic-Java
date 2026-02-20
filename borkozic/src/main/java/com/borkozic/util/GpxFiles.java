@@ -49,7 +49,6 @@ import com.borkozic.data.Route;
 import com.borkozic.data.Track;
 import com.borkozic.data.Track.TrackPoint;
 import com.borkozic.data.Waypoint;
-import com.jhlabs.Ellipse2D;
 
 /**
  * Helper class to read and write GPX files.

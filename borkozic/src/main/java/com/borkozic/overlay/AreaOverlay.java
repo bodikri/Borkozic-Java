@@ -27,7 +27,6 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.preference.PreferenceManager;
-import android.util.Log;
 import android.view.MotionEvent;
 
 import androidx.core.content.ContextCompat;
@@ -38,7 +37,6 @@ import com.borkozic.MapView;
 import com.borkozic.R;
 import com.borkozic.data.Area;
 import com.borkozic.data.Waypoint;
-import com.borkozic.util.Geometric;
 
 import java.util.List;
 import java.util.Map;

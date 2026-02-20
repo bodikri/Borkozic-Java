@@ -9,7 +9,6 @@ import androidx.fragment.app.FragmentTransaction;
 
 import com.borkozic.Borkozic;
 import com.borkozic.R;
-import com.borkozic.area.OnAreaActionListener;
 import com.borkozic.data.Area;
 import com.borkozic.overlay.AreaOverlay;
 

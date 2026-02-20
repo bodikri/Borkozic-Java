@@ -22,7 +22,6 @@ package com.borkozic.location;
 
 import java.io.File;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Set;
 
 import android.Manifest;
@@ -43,14 +42,11 @@ import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
 import android.graphics.Color;
-import android.location.GpsSatellite;
-import android.location.GpsStatus;
 import android.location.GpsStatus.NmeaListener;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.location.LocationProvider;
-import android.location.OnNmeaMessageListener;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
@@ -59,7 +55,6 @@ import android.os.IBinder;
 import android.os.RemoteCallbackList;
 import android.os.RemoteException;
 import android.os.SystemClock;
-import android.preference.PreferenceManager;
 
 import androidx.annotation.RequiresApi;
 import androidx.core.app.ActivityCompat;
@@ -73,7 +68,7 @@ import com.borkozic.R;
 import com.borkozic.Splash;
 import com.borkozic.data.Track;
 
-public class LocationService extends BaseLocationService implements LocationListener, NmeaListener, GpsStatus.Listener, OnSharedPreferenceChangeListener {
+public class LocationService extends BaseLocationService implements LocationListener, NmeaListener, OnSharedPreferenceChangeListener {
 	private static final String TAG = "Location";
 	private static final int NOTIFICATION_ID = 24161;
 	private static final String NOTIFICATION_CHANNEL_ID = "com.borkozic.location";
@@ -100,6 +95,7 @@ public class LocationService extends BaseLocationService implements LocationList
 	private LocationManager locationManager = null;
 
 	private int gpsStatus = GPS_OFF;
+	private int gnssStatus = GPS_OFF;;
 
 	private float[] speed = new float[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 	private float[] speedav = new float[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
@@ -142,9 +138,11 @@ public class LocationService extends BaseLocationService implements LocationList
 	public void onCreate() {
 		super.onCreate();
 		Log.e(TAG, "onCreate()");
+
 		lastKnownLocation = new Location("unknown");
 
-		SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
+		//SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
+		SharedPreferences sharedPreferences = getSharedPreferences(getPackageName() + "_preferences", Context.MODE_PRIVATE);
 		// Location preferences
 		onSharedPreferenceChanged(sharedPreferences, getString(R.string.pref_loc_usenetwork));
 		onSharedPreferenceChanged(sharedPreferences, getString(R.string.pref_loc_gpstimeout));
@@ -209,7 +207,7 @@ public class LocationService extends BaseLocationService implements LocationList
 	@Override
 	public void onDestroy() {
 		super.onDestroy();
-		PreferenceManager.getDefaultSharedPreferences(this).unregisterOnSharedPreferenceChangeListener(this);
+		getSharedPreferences(getPackageName() + "_preferences", Context.MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(this);
 		disconnect();
 		closeDatabase();
 		Log.i(TAG, "Service stopped");
@@ -299,7 +297,9 @@ public class LocationService extends BaseLocationService implements LocationList
 				return;
 			}
 
-			locationManager.addGpsStatusListener(this);
+			//locationManager.addGpsStatusListener(this);
+			//locationManager.registerGnssStatusCallback(this, null);
+
 
 			if (useNetwork) {
 				try {
@@ -331,7 +331,8 @@ public class LocationService extends BaseLocationService implements LocationList
 			//locationManager.removeNmeaListener(this);
 			locationManager.removeUpdates(this);
 
-			locationManager.removeGpsStatusListener(this);
+			//locationManager.removeGpsStatusListener(this);
+			//locationManager.unregisterGnssStatusCallback(this);
 			locationManager = null;
 			stopForeground(true);
 		}
@@ -351,6 +352,13 @@ public class LocationService extends BaseLocationService implements LocationList
 		if (gpsStatus == LocationService.GPS_OFF) {
 			ntfId = R.drawable.ic_stat_off;
 		}
+		if (gnssStatus != LocationService.GPS_OK) {
+			msgId = R.string.notif_loc_waiting;
+			ntfId = R.drawable.ic_stat_waiting;
+		}
+		if (gnssStatus == LocationService.GPS_OFF) {
+			ntfId = R.drawable.ic_stat_off;
+		}
 		if (errorTime > 0) {
 			msgId = R.string.notif_trk_failure;
 			ntfId = R.drawable.ic_stat_failure;
@@ -365,7 +373,7 @@ public class LocationService extends BaseLocationService implements LocationList
 		intent.addCategory(Intent.CATEGORY_LAUNCHER);
 		intent.setComponent(new ComponentName(getApplicationContext(), Splash.class));
 		intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-		PendingIntent contentIntent = PendingIntent.getActivity(this, NOTIFICATION_ID, intent, 0);
+		PendingIntent contentIntent = PendingIntent.getActivity(this, NOTIFICATION_ID, intent, PendingIntent.FLAG_IMMUTABLE);
 		builder.setContentIntent(contentIntent);
 		builder.setContentTitle(getText(R.string.notif_loc_short));
 		if (errorTime > 0 && DEBUG_ERRORS)
@@ -709,7 +717,31 @@ public class LocationService extends BaseLocationService implements LocationList
 		locationRemoteCallbacks.finishBroadcast();
 		//Log.d(TAG, "GPS status dispatched: " + (locationCallbacks.size() + n));
 	}
-
+	private void updateGnssStatus(final int status, final int fsats, final int tsats) {
+		gnssStatus = status;
+		updateNotification();
+		final Handler handler = new Handler();
+		for (final ILocationListener callback : locationCallbacks) {
+			handler.post(new Runnable() {
+				@Override
+				public void run() {
+					callback.onGpsStatusChanged(LocationManager.NETWORK_PROVIDER, status, fsats, tsats);
+					Log.e(TAG, "Status broadcast GNSS");
+				}
+			});
+		}
+		final int n = locationRemoteCallbacks.beginBroadcast();
+		for (int i = 0; i < n; i++) {
+			final ILocationCallback callback = locationRemoteCallbacks.getBroadcastItem(i);
+			try {
+				callback.onGpsStatusChanged(LocationManager.NETWORK_PROVIDER, status, fsats, tsats);
+			} catch (RemoteException e) {
+				Log.e(TAG, "Status broadcast error", e);
+			}
+		}
+		locationRemoteCallbacks.finishBroadcast();
+		//Log.d(TAG, "GNSS status dispatched: " + (locationCallbacks.size() + n));
+	}
 	@Override
 	public void onLocationChanged(final Location location) {
 		tics++;
@@ -897,7 +929,7 @@ public class LocationService extends BaseLocationService implements LocationList
 			}
 		}
 	}
-
+/*
 	@Override
 	public void onGpsStatusChanged(int event) {
 		switch (event) {
@@ -949,7 +981,61 @@ public class LocationService extends BaseLocationService implements LocationList
 				break;
 		}
 	}
+	public class MyGnssStatusListener implements GnssStatus.Listener {
 
+		@Override
+		public void onGnssStatusChanged(int event) {
+			switch (event) {
+				case GnssStatus.GNSS_EVENT_STARTED:
+					updateProviderStatus(LocationManager.GPS_PROVIDER, true);
+					updateGnssStatus(GNSS_SEARCHING, 0, 0);
+					break;
+				case GnssStatus.GNSS_EVENT_FIRST_FIX:
+					isContinous = false;
+					break;
+				case GnssStatus.GNSS_EVENT_STOPPED:
+					tearTrack();
+					updateGnssStatus(GNSS_OFF, 0, 0);
+					updateProviderStatus(LocationManager.GPS_PROVIDER, false);
+					break;
+				case GnssStatus.GNSS_EVENT_SATELLITE_STATUS:
+					if (locationManager == null)
+						return;
+					if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+						// TODO: Consider calling
+						//    ActivityCompat#requestPermissions
+						// here to request the missing permissions, and then overriding
+						//   public void onRequestPermissionsResult(int requestCode, String[] permissions,
+						//                                          int[] grantResults)
+						// to handle the case where the user grants the permission. See the documentation
+						// for ActivityCompat#requestPermissions for more details.
+						return;
+					}
+					GnssStatus gnssStatus = locationManager.getGnssStatus(null);
+					Iterator<GnssSatellite> it = gnssStatus.getSatellites().iterator();
+					int tSats = 0;
+					int fSats = 0;
+					while (it.hasNext())
+					{
+						tSats++;
+						GnssSatellite sat = (GnssSatellite) it.next();
+						if (sat.usedInFix())
+							fSats++;
+					}
+					if (SystemClock.elapsedRealtime() - lastLocationMillis < 3000)
+					{
+						updateGnssStatus(GNSS_OK, fSats, tSats);
+					}
+					else
+					{
+						tearTrack();
+						updateGnssStatus(GNSS_SEARCHING, fSats, tSats);
+					}
+					break;
+			}
+		}
+	}
+	*/
 	public class LocalBinder extends Binder implements ILocationService
 	{
 		@Override

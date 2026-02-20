@@ -9,3 +9,11 @@
 .DS_Store
 /build
 /captures
+.gradle
+.externalNativeBuild
+.cxx
+*.keystore
+!gradle-wrapper.jar
+/borkozic/build
+/borkoziclib/build
+/borkozic/src/main/gen

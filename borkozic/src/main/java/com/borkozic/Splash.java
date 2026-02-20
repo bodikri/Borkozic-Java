@@ -97,6 +97,19 @@ public class Splash extends Activity implements OnClickListener
 	ArrayList<String> permissionsToRequest;
 	ArrayList<String> permissionsRejected = new ArrayList<>();
 
+	private File getAppBaseDir() {
+		File externalDir = getExternalFilesDir(null);
+		if (externalDir != null) {
+			return externalDir;
+		}
+		File internalDir = getFilesDir();
+		if (internalDir != null) {
+			Log.w("Splash", "Using internal files dir as fallback");
+			return internalDir;
+		}
+		// Краен случай - не би трябвало да се случи
+		throw new RuntimeException("Cannot get app base directory");
+	}
 	@SuppressLint("NewApi")
 	@Override
 	public void onCreate(Bundle savedInstanceState)
@@ -113,8 +126,8 @@ public class Splash extends Activity implements OnClickListener
 		permissions.add(Manifest.permission.WRITE_MAP_DATA);
 		*/
 		permissions.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
-		permissions.add(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
-		permissions.add(android.Manifest.permission.READ_EXTERNAL_STORAGE);
+		//permissions.add(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
+		//permissions.add(android.Manifest.permission.READ_EXTERNAL_STORAGE);
 		permissions.add(android.Manifest.permission.INTERNET);
 		permissions.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
 		permissions.add(android.Manifest.permission.ACCESS_LOCATION_EXTRA_COMMANDS);
@@ -301,119 +314,123 @@ public class Splash extends Activity implements OnClickListener
 			SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(Splash.this);
 
 
-
+			Log.d("Splash", "Step 1: start location service");
 			// start location service
 			application.enableLocating(settings.getBoolean(getString(R.string.lc_locate), true));
 
-			// set root folder and check if it has to be created
-			String rootPath = settings.getString(getString(R.string.pref_folder_root), Environment.getExternalStorageDirectory() + File.separator + resources.getString(R.string.def_folder_prefix));
-			//Toast.makeText(Splash.this,"Path:"+rootPath , Toast.LENGTH_LONG).show();  //makeText("Path:"+rootPath , Toast.LENGTH_LONG).show();
+// ⚠️ Игнорираме старата настройка и винаги използваме app-specific storage
+			String rootPath = getAppBaseDir().getAbsolutePath() + File.separator + resources.getString(R.string.def_folder_prefix);
+
+// Записваме новия път в настройките, за да се помни за в бъдеще
+			Editor editor = settings.edit();
+			editor.putString(getString(R.string.pref_folder_root), rootPath);
+			editor.apply();
+
+			Log.d("Splash", "Step 2: root path = " + rootPath);
 			File root = new File(rootPath);
-			if (!root.exists())
-			{
-				try
-				{
-					root.mkdirs();
-					File nomedia = new File(root, ".nomedia");
-					nomedia.createNewFile();
+			if (!root.exists()) {
+				boolean created = false;
+				try {
+					created = root.mkdirs();
+				} catch (Exception e) {
+					Log.e("Splash", "mkdirs exception", e);
 				}
-				catch (IOException e)
-				{
+				if (!created) {
+					Log.e("Splash", "Failed to create root directory: " + rootPath);
+					// Допълнителна информация за parent директорията
+					File parent = root.getParentFile();
+					if (parent != null) {
+						Log.e("Splash", "Parent exists: " + parent.exists() + " canWrite: " + parent.canWrite());
+					} else {
+						Log.e("Splash", "Parent is null");
+					}
 					msg = mHandler.obtainMessage(MSG_ERROR);
-					b = new Bundle();
-					b.putString("message", getString(R.string.err_nosdcard));
-					msg.setData(b);
+					Bundle errorBundle = new Bundle();         // ✅ ново име
+					errorBundle.putString("message", "Cannot create root directory");
+					msg.setData(errorBundle);
 					mHandler.sendMessage(msg);
 					return;
 				}
+				try {
+					new File(root, ".nomedia").createNewFile();
+				} catch (IOException e) {
+					Log.w("Splash", "Failed to create .nomedia", e);
+				}
+			} else {
+				Log.d("Splash", "Root directory already exists");
 			}
 
 			// check maps folder existence
-			File mapdir = new File(settings.getString(getString(R.string.pref_folder_map), Environment.getExternalStorageDirectory() + File.separator + resources.getString(R.string.def_folder_map)));
+			String mapPath = getAppBaseDir().getAbsolutePath() + File.separator + resources.getString(R.string.def_folder_map);
+			File mapdir = new File(mapPath);
+			editor.putString(getString(R.string.pref_folder_map), mapPath);
+
+// ⚠️ Игнорираме старата настройка pref_folder_map_old
 			String oldmap = settings.getString(getString(R.string.pref_folder_map_old), null);
-			if (oldmap != null)
-			{
-				File oldmapdir = new File(root, oldmap);
-				if (!oldmapdir.equals(mapdir))
-				{
-					mapdir = oldmapdir;
-					Editor editor = settings.edit();
-					editor.putString(getString(R.string.pref_folder_map), mapdir.getAbsolutePath());
-					editor.putString(getString(R.string.pref_folder_map_old), null);
-					editor.apply();
+			Log.d("Splash", "Step 3: oldmap (ignored) = " + oldmap);
+
+// Уверяваме се, че mapdir съществува
+			if (!mapdir.exists()) {
+				boolean created = mapdir.mkdirs();
+				if (!created) {
+					Log.e("Splash", "Failed to create map directory: " + mapdir.getAbsolutePath());
 				}
-			}
-			if (!mapdir.exists())
-			{
-				mapdir.mkdirs();
 			}
 
 			// check data folder existence
-			File datadir = new File(settings.getString(getString(R.string.pref_folder_data), Environment.getExternalStorageDirectory() + File.separator + resources.getString(R.string.def_folder_data)));
+// data folder
+			File datadir = new File(getAppBaseDir(), resources.getString(R.string.def_folder_data));
+			Log.d("Splash", "data directory: " + datadir.getAbsolutePath());
 
-			android.util.Log.i("Splash",datadir.toString());
-			if (!datadir.exists())
-			{
-				// check if there was an old data structure
-				String wptdir = settings.getString(getString(R.string.pref_folder_waypoint), null);
-				System.err.println("wpt: " + wptdir);
-				if (wptdir != null)
-				{//покзва зъобщение че може да работи с :Data folder is now unified for all data types: waypoints, tracks and routes
-					wait = true;
-					msg = mHandler.obtainMessage(MSG_SAY);
-					b = new Bundle();
-					b.putString("message", getString(R.string.msg_newdatafolder, datadir.getAbsolutePath()));
-					msg.setData(b);
-					mHandler.sendMessage(msg);
-
-					while (wait)
-					{
-						try
-						{
-							sleep(100);
-						}
-						catch (InterruptedException e)
-						{
-							e.printStackTrace();
-						}
-					}
+			if (!datadir.exists()) {
+				boolean created = datadir.mkdirs();
+				if (!created) {
+					Log.e("Splash", "Failed to create data directory: " + datadir.getAbsolutePath());
 				}
-				datadir.mkdirs();
+			}
+
+// Копиране на zoni (ако искаш да се изпълнява всеки път – както в оригинала)
+			try {
 				application.copyAssets("zoni", datadir);
-			}else{
-				try{android.util.Log.e("Spalsh", "Copy zoni");
-					application.copyAssets("zoni", datadir);
-				}
-				catch (Exception e){
-					android.util.Log.e("Spalsh", "Error_Copy zoni", e);
-				}
+				Log.d("Splash", "zoni copied successfully");
+			} catch (Exception e) {
+				Log.e("Splash", "Error copying zoni", e);
 			}
 
 			// check icons folder existence
-			File iconsdir = new File(settings.getString(getString(R.string.pref_folder_icon), Environment.getExternalStorageDirectory() + File.separator + resources.getString(R.string.def_folder_icon)));
-			if (!iconsdir.exists())
-			{
-				try
-				{
-					iconsdir.mkdirs();
-					File nomedia = new File(iconsdir, ".nomedia");
-					nomedia.createNewFile();
-					application.copyAssets("icons", iconsdir);
-				}
-				catch (IOException e)
-				{
-					e.printStackTrace();
+			File iconsdir = new File(getAppBaseDir(), resources.getString(R.string.def_folder_icon));
+
+			if (!iconsdir.exists()) {
+				boolean created = iconsdir.mkdirs();
+				if (created) {
+					try {
+						new File(iconsdir, ".nomedia").createNewFile();
+					} catch (IOException e) {
+						Log.e("Splash", "Failed to create .nomedia file", e);
+					}
+				} else {
+					Log.e("Splash", "Failed to create icons directory");
 				}
 			}
+			try {
+				application.copyAssets("icons", iconsdir);
+			} catch (Exception e) {
+				Log.e("Splash", "Error copying icons", e);
+			}
 
-			File sasdir = new File(settings.getString(getString(R.string.pref_folder_sas), Environment.getExternalStorageDirectory() + File.separator + resources.getString(R.string.def_folder_sas)));
+			//File sasdir = new File(settings.getString(getString(R.string.pref_folder_sas), Environment.getExternalStorageDirectory() + File.separator + resources.getString(R.string.def_folder_sas)));
+			File sasdir = new File(settings.getString(getString(R.string.pref_folder_sas), getAppBaseDir().getAbsolutePath() + File.separator + resources.getString(R.string.def_folder_sas)));
 			// check planes folder existence//resources.getString(R.string.def_folder_plane)
 			//android.util.Log.i("Splash",sasdir.toString());
-			File planesdir = new File(settings.getString(getString(R.string.pref_folder_plane), Environment.getExternalStorageDirectory() + File.separator + resources.getString(R.string.def_folder_plane)));
+			//File planesdir = new File(settings.getString(getString(R.string.pref_folder_plane), Environment.getExternalStorageDirectory() + File.separator + resources.getString(R.string.def_folder_plane)));
+			File planesdir = new File(settings.getString(getString(R.string.pref_folder_plane), getAppBaseDir().getAbsolutePath() + File.separator + resources.getString(R.string.def_folder_plane)));
 			//android.util.Log.i("Splash",planesdir.toString());
-			File dirL = new File(Environment.getExternalStorageDirectory() + File.separator + "Borkozic/planes/L39");
-			File dirPC = new File(Environment.getExternalStorageDirectory() + File.separator + "Borkozic/planes/PC9");
-			File dirMiG = new File(Environment.getExternalStorageDirectory() + File.separator + "Borkozic/planes/MiG29");
+
+			//File dirL = new File(Environment.getExternalStorageDirectory() + File.separator + "Borkozic/planes/L39");
+			File dirL = new File(getAppBaseDir(), "planes/L39");
+			//File dirPC = new File(Environment.getExternalStorageDirectory() + File.separator + "Borkozic/planes/PC9");
+			File dirPC = new File(getAppBaseDir(), "planes/PC9" );
+			File dirMiG = new File(getAppBaseDir(), "planes/MiG29");
 
 			//android.util.Log.i("Splash",dirMiG.toString());
 //resources.getString(R.string.def_folder_plane)

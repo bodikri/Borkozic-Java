@@ -46,7 +46,6 @@ import com.borkozic.Borkozic;
 import com.borkozic.HSIActivity;
 import com.borkozic.MapActivity;
 import com.borkozic.R;
-import com.borkozic.area.AreaDetails;
 import com.borkozic.data.Area;
 import com.borkozic.data.MapObject;
 import com.borkozic.data.Route;

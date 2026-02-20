@@ -2,15 +2,19 @@ apply plugin: 'com.android.library'
 
 
 android {
-    compileSdkVersion 29
+
+
+    buildFeatures {
+        aidl true
+    }
+    namespace 'com.borkozic.library'
+    compileSdkVersion 33
     //buildToolsVersion = "28.0.3"
 
     defaultConfig{
         //applicationId = "com.borkozic"
         minSdkVersion 16
-        targetSdkVersion 29
-        versionCode 1
-        versionName "1.0"
+        targetSdkVersion 33
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             moduleName "ozfdecoder"
