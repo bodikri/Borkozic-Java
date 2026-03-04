@@ -20,6 +20,7 @@
 
 package com.borkozic.navigation;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -30,6 +31,8 @@ import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.location.Location;
 import android.os.Binder;
@@ -133,6 +136,12 @@ public class NavigationService extends BaseNavigationService implements OnShared
 		builder.setContentTitle(getText(R.string.notif_nav_short));
 		builder.setContentText(getText(R.string.notif_nav_started));
 		notification = builder.build();
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+			if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+				Log.w(TAG, "POST_NOTIFICATIONS permission not granted");
+				// Нотификацията няма да се покаже, но услугата ще работи
+			}
+		}
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
 			startMyOwnForeground();
 		else
@@ -140,24 +149,23 @@ public class NavigationService extends BaseNavigationService implements OnShared
 		Log.i(TAG, "Service started");
 	}
 	@RequiresApi(api = Build.VERSION_CODES.O)
-	private void startMyOwnForeground(){
-
+	private void startMyOwnForeground() {
 		NotificationChannel chan = new NotificationChannel(NOTIFICATION_CHANNEL_ID, ChannelName, NotificationManager.IMPORTANCE_NONE);
 		chan.setLightColor(Color.BLUE);
 		chan.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
 		NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-		assert manager != null;
-		manager.createNotificationChannel(chan);
-		/*
-		NotificationCompat.Builder notificationBuilder = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID);
-		Notification notification = notificationBuilder.setOngoing(true)
-				.setSmallIcon(R.drawable.info)
-				.setContentTitle("Borkozic is running in background")
-				.setPriority(NotificationManager.IMPORTANCE_MIN)
-				.setCategory(Notification.CATEGORY_SERVICE)
-				.build();*/
+		if (manager != null) {
+			manager.createNotificationChannel(chan);
+		}
+
 		Log.d(TAG, "startMyOwnForeground");
-		startForeground(NOTIFICATION_ID, notification);
+
+		// За Android 14+ (API 34) трябва да укажем типа на foreground service
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { // 34
+			startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+		} else {
+			startForeground(NOTIFICATION_ID, notification);
+		}
 	}
 	@Override
 	public int onStartCommand(Intent intent, int flags, int startId)

@@ -1,22 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?><!--
    Borkozic - android navigation client that uses OziExplorer maps (ozf2, ozfx3).
    Copyright (C) 2010-2013  Andrey Novikov <http://andreynovikov.info/>
-  
-   This file is part of Borkozic application.
-  
-   Borkozic is free software: you can redistribute it and/or modify
-   it under the terms of the GNU General Public License as published by
-   the Free Software Foundation, either version 3 of the License, or
-   (at your option) any later version.
-
-   Borkozic is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
-
-   You should have received a copy of the GNU General Public License
-   along with Borkozic.  If not, see <http://www.gnu.org/licenses/>.
--->
+    -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:installLocation="auto">
 
@@ -68,6 +53,7 @@
         android:label="@string/perm_write_map_data_title"
         android:protectionLevel="dangerous" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_LOCATION_EXTRA_COMMANDS" />
@@ -78,7 +64,7 @@
      <uses-permission android:name="com.borkozic.permission.RECEIVE_LOCATION" />
      <uses-permission android:name="com.borkozic.permission.RECEIVE_TRACK" />
      <uses-permission android:name="com.borkozic.permission.NAVIGATION" />
-
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
      <application
          android:name=".Borkozic"
@@ -394,23 +380,25 @@
             android:name=".location.LocationService"
             android:exported="true"
             android:icon="@drawable/icon"
-            android:permission="com.borkozic.permission.RECEIVE_LOCATION">
+            android:permission="com.borkozic.permission.RECEIVE_LOCATION"
+            android:foregroundServiceType="location">   <!-- този ред е нов -->
             <intent-filter>
                 <action android:name="com.borkozic.location" />
                 <action android:name="com.borkozic.location.ILocationRemoteService" />
             </intent-filter>
         </service>
-        <service
-            android:name=".navigation.NavigationService"
-            android:exported="true"
-            android:icon="@drawable/icon"
-            android:permission="com.borkozic.permission.NAVIGATION">
-            <intent-filter>
-                <action android:name="com.borkozic.navigateMapObjectWithId" />
-                <action android:name="com.borkozic.navigateMapObject" />
-                <action android:name="com.borkozic.navigateRoute" />
-            </intent-filter>
-        </service>
+         <service
+             android:name=".navigation.NavigationService"
+             android:exported="true"
+             android:icon="@drawable/icon"
+             android:permission="com.borkozic.permission.NAVIGATION"
+             android:foregroundServiceType="location">
+             <intent-filter>
+                 <action android:name="com.borkozic.navigateMapObjectWithId" />
+                 <action android:name="com.borkozic.navigateMapObject" />
+                 <action android:name="com.borkozic.navigateRoute" />
+             </intent-filter>
+         </service>
         <service
             android:name=".WidgetService"
             android:icon="@drawable/widget_icon"

@@ -131,6 +131,9 @@ public class Splash extends Activity implements OnClickListener
 		permissions.add(android.Manifest.permission.INTERNET);
 		permissions.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
 		permissions.add(android.Manifest.permission.ACCESS_LOCATION_EXTRA_COMMANDS);
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+			permissions.add(android.Manifest.permission.POST_NOTIFICATIONS);
+		}
 
 		permissionsToRequest = findUnAskedPermissions(permissions);
 		application = (Borkozic) getApplication();
